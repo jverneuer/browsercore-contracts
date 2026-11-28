@@ -1,5 +1,5 @@
 /**
- * Tests for the TLS handshake engine contracts (src/tls-engine.ts, 0.2.6).
+ * Tests for the TLS handshake engine contracts (src/tls-engine.ts).
  *
  * Everything in the module is TypeScript-only (interfaces + literal-union
  * types), so these tests verify structural conformance the same way
@@ -7,7 +7,11 @@
  * if a mock fails to conform, the assignment fails to compile. The context
  * mock deliberately mirrors quic's `QuicHandshakeContext` field-for-field
  * (the real consumer implementation), and the engine mock mirrors
- * @browsercore/tls's three exported operations.
+ * @browsercore/tls's three exported operations. Since 0.2.8 the
+ * `CertificateSignatureAlgorithm` union additionally gets type-level proof
+ * tests: positive literals for every variant, `@ts-expect-error` negatives
+ * for the shapes that must NOT compile, and a compile-enforced
+ * exhaustiveness switch over `kind`.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -16,6 +20,7 @@ import type {
     AlertLevel,
     ApplicationTrafficSecrets,
     Certificate,
+    CertificateSignatureAlgorithm,
     CipherSuite,
     ClientHelloConfig,
     HandshakePhase,
@@ -30,6 +35,7 @@ import type { CryptoProvider, Transport } from "../src/contracts.js";
 import type { EcdhCurve, EcdhKeyPair, HashId, MLKEM768KeyPair, X25519KeyPair } from "../src/models.js";
 // Compile-time check: the engine seam is part of the public SDK surface.
 import type {
+    CertificateSignatureAlgorithm as PublicCertificateSignatureAlgorithm,
     TlsHandshakeEngine as PublicTlsHandshakeEngine,
     TlsHandshakeContext as PublicTlsHandshakeContext,
 } from "../src/index.js";
@@ -139,6 +145,29 @@ const config: ClientHelloConfig = {
     grease: true,
 };
 
+/**
+ * Full Certificate fixture, parameterized by the signature-algorithm union —
+ * one place builds the shape so the variant proofs below each exercise
+ * exactly the union member under test, never fixture drift.
+ */
+function buildLeaf(signatureAlgorithm: CertificateSignatureAlgorithm): Certificate {
+    return {
+        tbsBytes: new Uint8Array(8),
+        subjectPublicKeyInfo: new Uint8Array(8),
+        subjectAltNames: ["example.com"],
+        commonName: "example.com",
+        notBefore: 1_600_000_000,
+        notAfter: 1_900_000_000,
+        keyUsageDigitalSignature: true,
+        keyUsageKeyEncipherment: false,
+        signatureAlgorithm,
+        signatureValue: new Uint8Array(16),
+        issuer: "CN=Test Root",
+        isCa: false,
+        selfSigned: false,
+    };
+}
+
 /** The tls operation set, mocked: runHandshake / generateKeyShares / cipherSuiteToAead. */
 function createMockEngine(): TlsHandshakeEngine {
     const secrets: ApplicationTrafficSecrets = {
@@ -205,10 +234,11 @@ describe("TlsHandshakeContext", () => {
             notAfter: 1_900_000_000,
             keyUsageDigitalSignature: true,
             keyUsageKeyEncipherment: false,
-            signatureScheme: "rsa_pss_rsae_sha256",
+            signatureAlgorithm: { kind: "supported", scheme: "rsa_pss_rsae_sha256" },
             signatureValue: new Uint8Array(16),
             issuer: "CN=Test Root",
             isCa: false,
+            selfSigned: false,
         };
         const richer = { ...leaf, chainVerified: true, hostnameMatched: true };
         const ctx = createMockContext();
@@ -310,5 +340,133 @@ describe("TLS wire-level data shapes", () => {
         expect(phases).toHaveLength(10);
         const levels: readonly AlertLevel[] = ["warning", "fatal"];
         expect(levels).toHaveLength(2);
+    });
+});
+
+// ===========================================================================
+// CertificateSignatureAlgorithm — the 0.2.8 signature-algorithm union
+// ===========================================================================
+
+describe("CertificateSignatureAlgorithm", () => {
+    /**
+     * The `rejected` variant, named for readability in the fixtures below.
+     * `Extract` keeps the alias welded to the real union member instead of
+     * duplicating its shape by hand.
+     */
+    type RejectedAlgorithm = Extract<CertificateSignatureAlgorithm, { kind: "rejected" }>;
+
+    it("compiles a Certificate literal for a supported signature algorithm", () => {
+        const leaf: Certificate = buildLeaf({ kind: "supported", scheme: "ecdsa_secp521r1_sha512" });
+        expect(leaf.signatureAlgorithm.kind).toBe("supported");
+        if (leaf.signatureAlgorithm.kind === "supported") {
+            expect(leaf.signatureAlgorithm.scheme).toBe("ecdsa_secp521r1_sha512");
+        }
+        expect(leaf.selfSigned).toBe(false);
+    });
+
+    it("compiles a Certificate literal for every rejected reason", () => {
+        // All four policy reasons, each with a real dotted-arc OID: SHA-1 RSA,
+        // MD5 RSA, RSA-PSS (parameters declined), and an OID with no mapping.
+        const rejected: readonly RejectedAlgorithm[] = [
+            { kind: "rejected", reason: "sha1", oid: "1.2.840.113549.1.1.5" },
+            { kind: "rejected", reason: "md5", oid: "1.2.840.113549.1.1.4" },
+            { kind: "rejected", reason: "pss-parameters", oid: "1.2.840.113549.1.1.10" },
+            { kind: "rejected", reason: "unknown", oid: "1.3.6.1.4.1.99999.1" },
+        ];
+        for (const algorithm of rejected) {
+            const leaf: Certificate = buildLeaf(algorithm);
+            expect(leaf.signatureAlgorithm).toEqual(algorithm);
+        }
+    });
+
+    it("a rejected entry without oid does not compile", () => {
+        // @ts-expect-error — `oid` is required on `rejected`; as a function
+        // argument the whole literal fails (TS2345), not TS2741
+        const withoutOid: Certificate = buildLeaf({
+            kind: "rejected",
+            reason: "sha1",
+        });
+        expect(withoutOid).toBeDefined();
+    });
+
+    it("a supported entry carrying reason does not compile", () => {
+        const withReason: Certificate = buildLeaf({
+            kind: "supported",
+            scheme: "rsa_pkcs1_sha256",
+            // @ts-expect-error — `reason` only exists on `rejected` (TS2353)
+            reason: "sha1",
+        });
+        expect(withReason).toBeDefined();
+    });
+
+    it("a reason outside the union does not compile", () => {
+        const wrongReason: Certificate = buildLeaf({
+            kind: "rejected",
+            oid: "1.2.840.113549.1.1.11",
+            // @ts-expect-error — TS2820 literal check with "did you mean" hint
+            reason: "sha512",
+        });
+        expect(wrongReason).toBeDefined();
+    });
+
+    it("a Certificate literal without selfSigned does not compile", () => {
+        // @ts-expect-error — `selfSigned` is required since 0.2.8 (TS2741)
+        const missingSelfSigned: Certificate = {
+            tbsBytes: new Uint8Array(8),
+            subjectPublicKeyInfo: new Uint8Array(8),
+            subjectAltNames: ["example.com"],
+            commonName: "example.com",
+            notBefore: 1_600_000_000,
+            notAfter: 1_900_000_000,
+            keyUsageDigitalSignature: true,
+            keyUsageKeyEncipherment: false,
+            signatureAlgorithm: { kind: "supported", scheme: "rsa_pss_rsae_sha256" },
+            signatureValue: new Uint8Array(16),
+            issuer: "CN=Test Root",
+            isCa: false,
+        };
+        expect(missingSelfSigned).toBeDefined();
+    });
+
+    it("the old signatureScheme field does not compile", () => {
+        const legacy: Certificate = {
+            ...buildLeaf({ kind: "supported", scheme: "rsa_pss_rsae_sha256" }),
+            // @ts-expect-error — signatureScheme was replaced by the
+            // signatureAlgorithm union in 0.2.8 (TS2353 excess property)
+            signatureScheme: "rsa_pss_rsae_sha256",
+        };
+        expect(legacy).toBeDefined();
+    });
+
+    it("switching over kind is exhaustively checkable at compile time", () => {
+        // No `default` arm: with strictNullChecks the declared `string` return
+        // makes a missing `kind` member a build error (TS2366, function lacks
+        // ending return statement) — adding a variant forces every consumer
+        // switch to handle it. This repo has no assertNever helper; the
+        // declared-return-type switch is the compile-enforced equivalent.
+        const describeAlgorithm = (algorithm: CertificateSignatureAlgorithm): string => {
+            switch (algorithm.kind) {
+                case "supported":
+                    return `scheme:${algorithm.scheme}`;
+                case "rejected":
+                    return `rejected:${algorithm.reason}(${algorithm.oid})`;
+            }
+        };
+        expect(describeAlgorithm({ kind: "supported", scheme: "ed25519" })).toBe("scheme:ed25519");
+        expect(
+            describeAlgorithm({ kind: "rejected", reason: "sha1", oid: "1.2.840.113549.1.1.5" }),
+        ).toBe("rejected:sha1(1.2.840.113549.1.1.5)");
+    });
+
+    it("the union is on the public SDK surface (barrel re-export)", () => {
+        // Compile-time check: src/index.ts exports the type, so implementing
+        // packages can alias the canonical union without reaching into the
+        // module file.
+        const viaBarrel: PublicCertificateSignatureAlgorithm = {
+            kind: "rejected",
+            reason: "pss-parameters",
+            oid: "1.2.840.113549.1.1.10",
+        };
+        expect(viaBarrel.reason).toBe("pss-parameters");
     });
 });

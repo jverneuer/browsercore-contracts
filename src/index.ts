@@ -113,6 +113,9 @@ export type {
     CipherSuite,
     NamedGroup,
     SignatureScheme,
+    // Canonical since 0.2.8; tls 0.4.19 imports and re-exports it from here
+    // (earlier tls versions declared a structurally identical local union)
+    CertificateSignatureAlgorithm,
     ProtocolVersion,
     // Handshake data shapes
     ClientHelloConfig,
