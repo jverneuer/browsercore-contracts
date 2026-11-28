@@ -132,6 +132,15 @@ export type {
 } from "./tls-engine.js";
 
 // ===========================================================================
+// TLS session resumption — the tls↔browsersmith ticket store seam
+// ===========================================================================
+
+export type {
+    TlsResumptionTicket,
+    TlsSessionStore,
+} from "./tls-session.js";
+
+// ===========================================================================
 // Config — canonical configuration types (aliases arrive next wave)
 // ===========================================================================
 
