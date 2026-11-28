@@ -108,7 +108,6 @@ export interface DnsResolver {
      *
      * @param hostname - DNS name to resolve.
      * @returns Every resolved address, both families, resolver's own order.
-     * @since 0.2.9
      */
     lookupAll?(hostname: string): Promise<readonly IPAddress[]>;
 }
