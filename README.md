@@ -65,9 +65,10 @@ transport   tls   http1   http2   http3   quic   fetch   crypto   compression
 ```
 
 Dependency direction is strictly upward; contracts is the root dependency.
-`browsersmith` is the **only** package allowed `node:*` imports; it builds a
-`Platform` object that threads runtime capabilities (network, crypto,
-compression, events, telemetry, time) down through options.
+Protocol packages import no `node:*` builtins — runtime capabilities arrive
+through the injected `Platform`, which `browsersmith` (the composition root)
+builds and threads (network, crypto, compression, events, telemetry, time)
+down through options.
 
 ## What's inside
 
@@ -83,16 +84,15 @@ compression, events, telemetry, time) down through options.
 | **Telemetry** | OTel-aligned observability | `Logger`, `Tracer`, `Span`, `Metrics`, `Telemetry` |
 | **Models** | Shared data structures that cross package boundaries | `BrowserProfile`, `TlsProfile`, `Http1Profile`, `Http2Profile`, `ProfileId`, `Request`, `Response`, `Headers`, `Cookie`, `TransportState`, `CloseReason`, `ContentEncoding` |
 | **Net** | Platform-agnostic TCP + DNS contracts for runtime portability (`DnsResolver.lookupAll?` — optional single dual-family lookup) | `Net`, `DnsResolver`, `Socket`, `ConnectOptions`, `IPAddress` |
-| **IANA Tables** | Canonical TLS wire code lookup tables (single source of truth) | `CIPHER_SUITE_CODES`, `NAMED_GROUP_CODES`, `SIGNATURE_SCHEME_CODES`, `VERSION_CODES` |
+| **IANA Tables** | Canonical TLS wire code lookup tables (single source of truth) | `CIPHER_SUITE_CODES`, `NAMED_GROUP_CODES`, `SIGNATURE_SCHEME_CODES`, `VERSION_CODES`, `CIPHER_GREASE_PLACEHOLDER` |
 
-The former "Protocol Connection Contracts" (`TlsConnection`, `Http1Connection`,
-`Http2Connection`, `Http3Connection`, `QuicConnection`, `QuicStream`,
-`FetchClient`) and the Options layer (`TlsOptions` … `FetchClientOptions`) were
-removed in 0.2.5. They had zero consumers, since every consumer binds the
-implementation-local types exported by the protocol packages themselves
-(replaceability audit, 2026-11-16). `Transport` and `CryptoProvider` here are
-now the canonical single definitions that `@browsercore/transport` and
-`@browsercore/crypto` re-export.
+This package defines no protocol connection contracts (`TlsConnection`,
+`Http1Connection`, `Http2Connection`, `Http3Connection`, `QuicConnection`,
+`QuicStream`, `FetchClient`) and no options layer (`TlsOptions` …
+`FetchClientOptions`): every consumer binds the implementation-local types
+exported by the protocol packages themselves. `Transport` and
+`CryptoProvider` here are the canonical single definitions that
+`@browsercore/transport` and `@browsercore/crypto` re-export.
 
 ## Platform semantics (0.2.6)
 
@@ -240,7 +240,8 @@ class MyCustomTransport implements Transport {
 ## Zero overhead
 
 All type exports are erased by the TypeScript compiler. The only runtime
-exports are the IANA wire code tables and `Duration` factories, plain
+exports are the IANA wire code tables (plus the `CIPHER_GREASE_PLACEHOLDER`
+constant) and the `Duration` factory, plain
 `const` objects with no dependencies, no side effects.
 
 ## Contributing
