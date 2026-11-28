@@ -7,9 +7,10 @@ The canonical interface package for the browsercore stack. Every protocol
 package, runtime adapter, and consumer depends on these contracts; they
 define how components communicate without coupling them to each other. This
 package is the canonical single definition for `Transport`,
-`CryptoProvider`, and `CompressionProvider` (the implementing packages
-re-export them), plus the `Platform` service contracts (events, time,
-telemetry, network). Every `Platform` bundle is **optional**
+`CryptoProvider`, and `CompressionProvider` — `@browsercore/transport` and
+`@browsercore/crypto` re-export them; `@browsercore/compression` declares
+its own structural copy — plus the `Platform` service contracts (events,
+time, telemetry, network). Every `Platform` bundle is **optional**
 (capabilities are resolved, not faked), `Network.udp` is a **factory**
 (`UdpSocketFactory`), `Clock` is **THE** time contract,
 `TlsHandshakeEngine` is the contracts-level seam that lets quic drive a TLS
