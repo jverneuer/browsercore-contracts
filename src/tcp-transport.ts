@@ -92,6 +92,24 @@ export interface DnsResolver {
      * @returns Resolved addresses (at least one).
      */
     lookup(hostname: string, family: 4 | 6): Promise<readonly IPAddress[]>;
+    /**
+     * Resolve a hostname to EVERY address the resolver returns, both address
+     * families, in the resolver's own order — one system lookup where the
+     * platform performs one (e.g. Node's `dns.lookup` with `all: true` issues
+     * a single `getaddrinfo` call covering A and AAAA).
+     *
+     * Optional so existing implementations stay valid: resolvers that cannot
+     * enumerate both families in one call (per-family shims, the Workers
+     * edge passthrough) simply omit it, and callers fall back to pairing
+     * {@link lookup} calls. Implementers who CAN perform a single dual-family
+     * lookup should provide it — it lets transports resolve once, with the
+     * platform's native ordering, instead of issuing two family-specific
+     * lookups and stitching the results.
+     *
+     * @param hostname - DNS name to resolve.
+     * @returns Every resolved address, both families, resolver's own order.
+     */
+    lookupAll?(hostname: string): Promise<readonly IPAddress[]>;
 }
 
 // ===========================================================================
