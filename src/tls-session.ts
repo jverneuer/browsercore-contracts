@@ -33,12 +33,15 @@
  *   for no benefit: the shipped store is an in-memory Map, and a
  *   persistent store can warm its in-memory mirror so lookups stay sync.
  * - **Single-use pop lives in the caller, not the store.** Every TLS 1.3
- *   session is single-use (bssl:ssl_session.cc:955-957), and Chrome
- *   removes a ticket from the cache when it hands it out — at offer time,
- *   before the handshake outcome is known
- *   (net:ssl_client_session_cache.cc:151-160). `get` is therefore
- *   side-effect-free and consumption is an explicit
- *   {@link TlsSessionStore.delete}.
+ *   session is single-use (bssl:ssl_session.cc:955-957); Chrome removes
+ *   the ticket atomically inside its cache at offer time, before the
+ *   handshake outcome is known (`Entry::Pop`,
+ *   net:ssl_client_session_cache.cc:151-160). This contract splits the
+ *   read from the pop: `get` is side-effect-free so a caller can inspect
+ *   the store without consuming — that inspectability, not Chrome parity
+ *   (Chrome's Lookup pops), is the reason get is side-effect-free — and
+ *   consumption is the explicit {@link TlsSessionStore.delete}, which
+ *   carries the same-turn duty the split imposes (see `delete`).
  *
  * Pure data and signatures — no runtime, no node:* (design rule 2).
  * `CipherSuite` is imported from `./tls-engine.js` for the ticket's
@@ -70,7 +73,10 @@ export interface TlsSessionStore {
     /**
      * Newest outstanding ticket for `key`, or undefined. NOT consumed by
      * get — consumption is the explicit {@link TlsSessionStore.delete}
-     * below, so a caller can inspect the store without side effects.
+     * below, so a caller can inspect the store without side effects. A
+     * caller that offers the ticket runs get and delete back-to-back in
+     * the same synchronous turn (see delete for why that pairing is on
+     * the caller).
      */
     get(key: string): TlsResumptionTicket | undefined;
 
@@ -83,7 +89,13 @@ export interface TlsSessionStore {
     /**
      * Remove the ticket for `key` (no-op if absent) — the offer-time pop.
      * The engine deletes when it hands a ticket out, before the handshake
-     * outcome is known, so a single-use ticket is never offered twice.
+     * outcome is known. The pop enforces single use only when delete runs
+     * back-to-back with the get that read the ticket, in the same
+     * synchronous turn: nothing in this interface pairs the two calls,
+     * so an `await` between them lets a second connection read the same
+     * single-use ticket and offer it twice (Chrome stays correct by
+     * popping inside its lookup — `Entry::Pop`,
+     * net:ssl_client_session_cache.cc:151-160).
      */
     delete(key: string): void;
 }
@@ -120,6 +132,9 @@ export interface TlsResumptionTicket {
      * `HKDF-Expand-Label(resumption_master_secret, "resumption",
      * ticket_nonce, Hash.length)` (RFC 8446 §7.5). The binder computation
      * and the PSK key schedule consume it; it never crosses the wire.
+     * The record carries a live bearer secret: treat the whole record as
+     * sensitive — it is never logged, serialized, or persisted outside
+     * process memory.
      */
     readonly psk: Uint8Array;
     /**
@@ -138,24 +153,30 @@ export interface TlsResumptionTicket {
      */
     readonly cipherSuite: CipherSuite;
     /**
-     * Epoch milliseconds at which the client received the ticket. Age and
-     * expiry math (`receivedAt + lifetime`) anchor on this value, and the
-     * one-second future wiggle (a back-dated ticket is rejected) is
+     * Epoch milliseconds at which the client received the ticket,
+     * stamped by the producer from its injected wall clock
+     * (code-standards §22), never from a bare `Date.now()`. Age and
+     * expiry math (`receivedAt + lifetime`) anchor on this value, and
+     * the one-second future wiggle (a back-dated ticket is rejected) is
      * measured against it (net:ssl_client_session_cache.cc:126-137).
      */
     readonly receivedAt: number;
     /**
      * Server-advertised ticket lifetime in seconds, from the
-     * NewSessionTicket's `lifetime` field. Undefined means no server
-     * hint: the consumer applies its own default window (2 days, Chrome's
+     * NewSessionTicket's mandatory `lifetime` field (RFC 8446 §4.6.1);
+     * `0` means the ticket never resumes. The field is optional here as
+     * a type-move only — records written by `@browsercore/tls` under its
+     * pre-contracts `ResumptionTicket` alias predate this field — not
+     * because the wire allows omission: consumers treat undefined as no
+     * server hint and apply their own default window (2 days, Chrome's
      * `session_psk_dhe_timeout`).
      */
     readonly lifetimeSeconds?: number;
     /**
-     * The `max_early_data_size` the ticket's `early_data` extension
-     * advertised, 0 when absent. Informational only — the client never
-     * offers 0-RTT — so this records the server's ceiling without the
-     * client ever using it.
+     * The `max_early_data_size` in bytes that the ticket's `early_data`
+     * extension advertised, 0 when absent. Informational only — the
+     * client never offers 0-RTT — so this records the server's ceiling
+     * without the client ever using it.
      */
     readonly maxEarlyDataSize: number;
 }
