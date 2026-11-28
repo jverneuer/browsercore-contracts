@@ -113,6 +113,8 @@ export type {
     CipherSuite,
     NamedGroup,
     SignatureScheme,
+    // Canonical since 0.2.8: tls 0.4.19 re-exports it (one definition rule)
+    CertificateSignatureAlgorithm,
     ProtocolVersion,
     // Handshake data shapes
     ClientHelloConfig,

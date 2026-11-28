@@ -26,7 +26,11 @@
  * `cipherSuiteToAead` and the types `AeadAlgorithm`, `CipherSuite`,
  * `ClientHelloConfig`, `ServerHello`, `Certificate`, `TrafficSecrets`,
  * `HandshakeContext`, `HandshakePhase`, `AlertLevel`; `KeyPair` and
- * `ApplicationTrafficSecrets` ride along as the callback/return data).
+ * `ApplicationTrafficSecrets` ride along as the callback/return data;
+ * `CertificateSignatureAlgorithm` (0.2.8) rides along inside `Certificate`
+ * — tls 0.4.19 ships the certificate signature-algorithm union and this
+ * file is its canonical home (tls re-exports it per the one-definition
+ * rule), because the type sits on the `Certificate` shape quic receives).
  * Division of labor: quic implements the context itself (its
  * `QuicHandshakeContext` — the consumer-side SPI), so
  * {@link TlsHandshakeContext} here describes only the structural data
@@ -123,6 +127,36 @@ export type SignatureScheme =
     | "rsa_pkcs1_sha384"
     | "rsa_pkcs1_sha512"
     | "rsa_pkcs1_sha1";
+
+/**
+ * The signature algorithm carried on a parsed certificate, as a
+ * discriminated union (0.2.8 — canonical here, `@browsercore/tls` 0.4.19
+ * re-exports it).
+ *
+ * Why a union instead of a plain scheme name: certificate parsing used to
+ * THROW for every signature algorithm outside a handful of hardcoded OIDs,
+ * which made servers presenting SHA-384/512 RSA, ECDSA-SHA512, Ed25519 or
+ * RSA-PSS certificates unreachable. Now parsing succeeds for EVERY
+ * structurally valid certificate; whether a given signature algorithm is
+ * ACCEPTED is the engine's policy decision, not the parser's — matching
+ * Chrome, which parses SHA-1-signed roots but refuses to rely on them.
+ *
+ * - `supported`: the OID mapped to a {@link SignatureScheme} the engine
+ *   knows how to verify.
+ * - `rejected`: the OID parsed but policy declines it; `reason` names why
+ *   (`sha1` / `md5` — cryptographically broken, `pss-parameters` —
+ *   RSA-PSS with parameters the engine does not accept, `unknown` — no
+ *   mapping for the OID) and `oid` carries the dotted-arc algorithm OID for
+ *   diagnostics and telemetry.
+ */
+export type CertificateSignatureAlgorithm =
+    | { readonly kind: "supported"; readonly scheme: SignatureScheme }
+    | {
+          readonly kind: "rejected";
+          readonly reason: "sha1" | "md5" | "pss-parameters" | "unknown";
+          /** Dotted-arc OID of the signature algorithm that was rejected. */
+          readonly oid: string;
+      };
 
 /**
  * A TLS protocol version — name plus IANA wire code as a discriminated pair
@@ -232,14 +266,26 @@ export interface Certificate {
     readonly keyUsageDigitalSignature: boolean;
     /** True if the certificate has the keyUsage bit for key encipherment/agreement. */
     readonly keyUsageKeyEncipherment: boolean;
-    /** Signature algorithm used by the issuer over the TBSCertificate. */
-    readonly signatureScheme: SignatureScheme;
+    /**
+     * Signature algorithm used by the issuer over the TBSCertificate.
+     * Parsing never throws on an unrecognized algorithm — `rejected` names
+     * the policy reason and acceptance is the engine's decision (see
+     * {@link CertificateSignatureAlgorithm}). Replaces the former
+     * `signatureScheme: SignatureScheme` field (0.2.8, breaking).
+     */
+    readonly signatureAlgorithm: CertificateSignatureAlgorithm;
     /** Raw signature value from the issuer. */
     readonly signatureValue: Uint8Array;
     /** DER-encoded SubjectPublicKeyInfo of the issuer (for chain building). */
     readonly issuer: string;
     /** True for a CA certificate. */
     readonly isCa: boolean;
+    /**
+     * True when the subject DN bytes equal the issuer DN bytes — a
+     * self-issued certificate whose trust rests on being a local trust
+     * anchor rather than a chain.
+     */
+    readonly selfSigned: boolean;
 }
 
 /**
