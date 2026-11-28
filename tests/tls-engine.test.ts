@@ -380,7 +380,8 @@ describe("CertificateSignatureAlgorithm", () => {
     });
 
     it("a rejected entry without oid does not compile", () => {
-        // @ts-expect-error — `oid` is required on `rejected` (TS2741)
+        // @ts-expect-error — `oid` is required on `rejected`; as a function
+        // argument the whole literal fails (TS2345), not TS2741
         const withoutOid: Certificate = buildLeaf({
             kind: "rejected",
             reason: "sha1",
@@ -402,7 +403,7 @@ describe("CertificateSignatureAlgorithm", () => {
         const wrongReason: Certificate = buildLeaf({
             kind: "rejected",
             oid: "1.2.840.113549.1.1.11",
-            // @ts-expect-error — `reason` is the four-value union, not open (TS2322)
+            // @ts-expect-error — TS2820 literal check with "did you mean" hint
             reason: "sha512",
         });
         expect(wrongReason).toBeDefined();

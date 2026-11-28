@@ -28,9 +28,10 @@
  * `HandshakeContext`, `HandshakePhase`, `AlertLevel`; `KeyPair` and
  * `ApplicationTrafficSecrets` ride along as the callback/return data;
  * `CertificateSignatureAlgorithm` (0.2.8) rides along inside `Certificate`
- * — tls 0.4.19 ships the certificate signature-algorithm union and this
- * file is its canonical home (tls re-exports it per the one-definition
- * rule), because the type sits on the `Certificate` shape quic receives).
+ * — this file is its canonical home (code-standards §22): tls 0.4.19
+ * imports and re-exports this type from `@browsercore/contracts`; earlier
+ * tls versions declared a structurally identical local union. It lives here
+ * because it sits on the `Certificate` shape quic receives).
  * Division of labor: quic implements the context itself (its
  * `QuicHandshakeContext` — the consumer-side SPI), so
  * {@link TlsHandshakeContext} here describes only the structural data
@@ -130,8 +131,9 @@ export type SignatureScheme =
 
 /**
  * The signature algorithm carried on a parsed certificate, as a
- * discriminated union (0.2.8 — canonical here, `@browsercore/tls` 0.4.19
- * re-exports it).
+ * discriminated union. Canonical here since 0.2.8: `@browsercore/tls` 0.4.19
+ * imports and re-exports this type from `@browsercore/contracts` (earlier
+ * tls versions declared a structurally identical local union).
  *
  * Why a union instead of a plain scheme name: certificate parsing used to
  * THROW for every signature algorithm outside a handful of hardcoded OIDs,

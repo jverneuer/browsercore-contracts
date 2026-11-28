@@ -17,8 +17,10 @@ lets quic drive a TLS handshake without importing `@browsercore/tls`, and the
 `ProxyConfig` family / `ProfileId` / `CookieJarConsumer` config types have
 their canonical homes here (owning packages alias next wave). As of 0.2.8 the
 certificate mirror is canonical too: `CertificateSignatureAlgorithm` (and
-`Certificate.selfSigned`) land here so tls 0.4.19 re-exports one definition
-instead of duplicating a second `Certificate` beside the engine contract.
+`Certificate.selfSigned`) land here, and tls 0.4.19 imports and re-exports
+this type from `@browsercore/contracts` (earlier tls versions declared a
+structurally identical local union) — one definition, not a second
+`Certificate` beside the engine contract.
 Deliberately
 package-local surfaces that remain duplicated (e.g. the full `CookieJar`)
 are documented as such at each definition.
@@ -155,7 +157,21 @@ refuses to rely on them. The mirror also gained `Certificate.selfSigned`
 breaking type change for consumers reading `peerCertificate.signatureScheme`:
 migrate by switching on `peerCertificate.signatureAlgorithm.kind` —
 `"supported"` reads `.scheme` where `signatureScheme` used to be read;
-`"rejected"` surfaces `.reason`/`.oid` instead of a thrown error.
+`"rejected"` surfaces `.reason`/`.oid` instead of a thrown error:
+
+```ts
+import type { Certificate } from "@browsercore/contracts";
+
+/** `kind` narrows the union; the exhaustive switch needs no default arm. */
+function describeIssuerSignature(certificate: Certificate): string {
+    switch (certificate.signatureAlgorithm.kind) {
+        case "supported":
+            return `signed with ${certificate.signatureAlgorithm.scheme}`;
+        case "rejected":
+            return `refusing ${certificate.signatureAlgorithm.reason} (${certificate.signatureAlgorithm.oid})`;
+    }
+}
+```
 
 **Canonical config homes.** `ProxyConfig`/`ProxyScheme`/`ProxyTarget`/
 `ProxyCredentials` (verbatim from `@browsercore/proxy`), `ProfileId` (the
