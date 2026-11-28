@@ -5,23 +5,21 @@
 
 The canonical interface package for the browsercore stack. Every protocol
 package, runtime adapter, and consumer depends on these contracts; they
-define how components communicate without coupling them to each other. As of
-0.2.5 this is the canonical single definition for `Transport`,
+define how components communicate without coupling them to each other. This
+package is the canonical single definition for `Transport`,
 `CryptoProvider`, and `CompressionProvider` (the implementing packages
 re-export them), plus the `Platform` service contracts (events, time,
-telemetry, network). As of 0.2.6: every `Platform` bundle is **optional**
+telemetry, network). Every `Platform` bundle is **optional**
 (capabilities are resolved, not faked), `Network.udp` is a **factory**
-(`UdpSocketFactory`), `Clock` is **THE** time contract (superseding the five
-sibling-local shapes), `TlsHandshakeEngine` is the contracts-level seam that
-lets quic drive a TLS handshake without importing `@browsercore/tls`, and the
-`ProxyConfig` family / `ProfileId` / `CookieJarConsumer` config types have
-their canonical homes here (owning packages alias next wave). As of 0.2.8 the
-certificate mirror is canonical too: `CertificateSignatureAlgorithm` (and
-`Certificate.selfSigned`) land here, and tls 0.4.19 imports and re-exports
-this type from `@browsercore/contracts` (earlier tls versions declared a
-structurally identical local union) — one definition, not a second
-`Certificate` beside the engine contract.
-Deliberately
+(`UdpSocketFactory`), `Clock` is **THE** time contract,
+`TlsHandshakeEngine` is the contracts-level seam that lets quic drive a TLS
+handshake without importing `@browsercore/tls`, and the `ProxyConfig`
+family / `ProfileId` / `CookieJarConsumer` config types have their
+canonical homes here. The certificate mirror is canonical too:
+`CertificateSignatureAlgorithm` (and `Certificate.selfSigned`) live here,
+and `@browsercore/tls` imports and re-exports them from
+`@browsercore/contracts` — one definition, not a second `Certificate`
+beside the engine contract. Deliberately
 package-local surfaces that remain duplicated (e.g. the full `CookieJar`)
 are documented as such at each definition.
 
@@ -80,7 +78,7 @@ down through options.
 | **Time** | THE canonical Clock (wall + monotonic + sleep + timers) and the Duration/Scheduler helpers | `Clock`, `TimerHandle`, `Time`, `Duration`, `Scheduler`, `Deadline` |
 | **TLS Engine** | The quic↔tls handshake seam; protocol packages never import each other | `TlsHandshakeEngine`, `TlsHandshakeContext`, `ClientHelloConfig`, `ServerHello`, `Certificate`, `CertificateSignatureAlgorithm`, `CipherSuite`, `NamedGroup`, `SignatureScheme`, `AeadAlgorithm`, `ProtocolVersion`, `KeyPair`, `TrafficSecrets`, `ApplicationTrafficSecrets`, `HandshakePhase`, `AlertLevel` |
 | **TLS Session** | The tls↔browsersmith resumption seam: one ticket record per NewSessionTicket and the string-keyed (SNI) ticket store browsersmith implements and tls consumes; sync by design, `get` never consumes — the caller pops via `delete` | `TlsSessionStore`, `TlsResumptionTicket` |
-| **Config** | Canonical configuration types (owning packages alias next wave) | `ProxyConfig`, `ProxyScheme`, `ProxyTarget`, `ProxyCredentials`, `CookieJarConsumer` |
+| **Config** | Canonical configuration types | `ProxyConfig`, `ProxyScheme`, `ProxyTarget`, `ProxyCredentials`, `CookieJarConsumer` |
 | **Telemetry** | OTel-aligned observability | `Logger`, `Tracer`, `Span`, `Metrics`, `Telemetry` |
 | **Models** | Shared data structures that cross package boundaries | `BrowserProfile`, `TlsProfile`, `Http1Profile`, `Http2Profile`, `ProfileId`, `Request`, `Response`, `Headers`, `Cookie`, `TransportState`, `CloseReason`, `ContentEncoding` |
 | **Net** | Platform-agnostic TCP + DNS contracts for runtime portability (`DnsResolver.lookupAll?` — optional single dual-family lookup) | `Net`, `DnsResolver`, `Socket`, `ConnectOptions`, `IPAddress` |
@@ -94,7 +92,7 @@ exported by the protocol packages themselves. `Transport` and
 `CryptoProvider` here are the canonical single definitions that
 `@browsercore/transport` and `@browsercore/crypto` re-export.
 
-## Platform semantics (0.2.6)
+## Platform semantics
 
 **Every `Platform` bundle is optional** (`network?`, `crypto?`,
 `compression?`, `events?`, `telemetry?`, `time?`), and every `Network`
@@ -102,11 +100,8 @@ member is optional (`tcp?`, `dns?`, `udp?`). A platform carries exactly the
 capabilities its runtime has; nothing has to be faked. The contract is:
 
 - **Consumers resolve what they use and throw typed errors naming the
-  missing capability.** `@browsercore/fetch`'s `proxyDialPlatform`
-  (`fetch/src/proxy.ts`) demonstrated the pattern while the fields were
-  still required; untouched bundles were throwing getters naming the
-  culprit. With optional bundles the same guarantee is expressed by
-  omitting the field, and consumers write
+  missing capability.** With optional bundles the guarantee is expressed
+  by omitting the field, and consumers write
   `platform.network?.tcp ?? throw missingCapability("platform.network.tcp")`.
 - **Implementers may provide everything**: an implementation providing
   more than a consumer requires (e.g. `browsersmith`'s `createPlatform()`)
@@ -115,49 +110,36 @@ capabilities its runtime has; nothing has to be faked. The contract is:
 
 **UDP is a factory, not an instance.** `Network.udp` is a
 `UdpSocketFactory`: `connect(address)` returns a per-connection
-`DatagramTransport`. The previous instance shape (`udp: DatagramTransport`)
-forced the composition root to bind one socket at module-import time
-(browsersmith's import-time `createSocket("udp4")` singleton,
-replaceability audit, 2026-11-16). A factory binds sockets at connection
-time, per connection, and lets UDP-less runtimes (Cloudflare Workers) omit
-the capability instead of dead-binding a socket.
+`DatagramTransport`. Sockets bind at connection time, per connection, and
+UDP-less runtimes (Cloudflare Workers) omit the capability instead of
+dead-binding a socket.
 
 **`Clock` is THE time contract.** `now()` (wall, epoch ms),
 `monotonic()` (monotonic ms; never `Date.now()` deltas for deadline math),
 `sleep(ms)`, `setTimeout(ms, fn)` / `clearTimeout(handle)` with
 `TimerHandle` an opaque `object` (not `NodeJS.Timeout`; runtime timer
-tokens must not leak into published declarations). It supersedes the five
-package-local sibling Clock shapes (tls/http1/http2/http3/quic), whose
-`options.clock` seams migrate onto it in the next wave. `Time` remains as
-the `Platform` bundle name aliasing `Clock`; `Duration`/`Scheduler`/
-`Deadline` stay for duration-composed scheduling.
+tokens must not leak into published declarations). `Time` is the
+`Platform` bundle name aliasing `Clock`; `Duration`/`Scheduler`/
+`Deadline` serve duration-composed scheduling.
 
 **`TlsHandshakeEngine` is the quic↔tls seam.** Protocol packages never
 import each other (the no-hard-wires invariant); this interface,
 `runHandshake` / `generateKeyShares` / `cipherSuiteToAead` plus the pure
 handshake data types, is what `@browsercore/tls` implements and the
-composition root injects into quic, replacing quic's direct tls imports
-(the audit's single no-hard-wires violation). http3's fake-quic
-compatibility test is the proof-of-concept for swapping a structural engine
-implementation.
+composition root injects into quic.
 
-**`Certificate.signatureAlgorithm` is a discriminated union (0.2.8,
-breaking).** The engine's certificate mirror previously carried
-`signatureScheme: SignatureScheme`, and the tls parser threw for every
-signature algorithm outside four hardcoded OIDs — making servers presenting
-SHA-384/512 RSA, ECDSA-SHA512, Ed25519, or RSA-PSS certificates unreachable.
-tls 0.4.19 fixed that by never throwing on a structurally valid certificate:
-parsing always succeeds, and `CertificateSignatureAlgorithm` records the
-outcome — `{ kind: "supported", scheme }` when the OID maps to a scheme the
+**`Certificate.signatureAlgorithm` is a discriminated union.** Parsing
+never throws on a structurally valid certificate:
+`CertificateSignatureAlgorithm` records the outcome —
+`{ kind: "supported", scheme }` when the OID maps to a scheme the
 engine can verify, or `{ kind: "rejected", reason: "sha1" | "md5" |
 "pss-parameters" | "unknown", oid }` naming the policy reason and the
 dotted-arc OID when policy declines it. Acceptance is the ENGINE's decision,
 not the parser's — matching Chrome, which parses SHA-1-signed roots but
-refuses to rely on them. The mirror also gained `Certificate.selfSigned`
-(true when the subject DN bytes equal the issuer DN bytes). This is a
-breaking type change for consumers reading `peerCertificate.signatureScheme`:
-migrate by switching on `peerCertificate.signatureAlgorithm.kind` —
-`"supported"` reads `.scheme` where `signatureScheme` used to be read;
+refuses to rely on them. `Certificate.selfSigned` is true when the subject
+DN bytes equal the issuer DN bytes. Consumers switch on
+`peerCertificate.signatureAlgorithm.kind` —
+`"supported"` reads `.scheme`;
 `"rejected"` surfaces `.reason`/`.oid` instead of a thrown error:
 
 ```ts
@@ -178,8 +160,7 @@ function describeIssuerSignature(certificate: Certificate): string {
 `ProxyCredentials` (verbatim from `@browsercore/proxy`), `ProfileId` (the
 ten built-in registry ids), and `CookieJarConsumer` (the minimal jar surface
 fetch actually calls; `@browsercore/cookies`' full jar satisfies it
-structurally) are defined here as canonical; the owning packages alias onto
-them in the next wave.
+structurally) are defined here as canonical.
 
 Further rationale (why the sync crypto/compression contracts are deliberate,
 why WebCrypto/CompressionStream are not valid backends, and what an async
