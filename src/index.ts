@@ -197,6 +197,7 @@ export type {
     Crypto,
     Platform,
     PlatformOptions,
+    Trust,
 } from "./platform.js";
 
 // The former Options layer (TlsOptions/Http1Options/…/FetchClientOptions) and

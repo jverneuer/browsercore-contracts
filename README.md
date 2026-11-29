@@ -66,15 +66,15 @@ transport   tls   http1   http2   http3   quic   fetch   crypto   compression
 Dependency direction is strictly upward; contracts is the root dependency.
 Protocol packages import no `node:*` builtins — runtime capabilities arrive
 through the injected `Platform`, which `browsersmith` (the composition root)
-builds and threads (network, crypto, compression, events, telemetry, time)
-down through options.
+builds and threads (network, crypto, compression, events, telemetry, time,
+trust) down through options.
 
 ## What's inside
 
 | Module | Purpose | Key exports |
 |---|---|---|
 | **Contracts** | Canonical provider interfaces, the single definitions the implementing packages re-export | `CryptoProvider`, `CompressionProvider`, `Transport`, `DatagramTransport`, `UdpSocketFactory`, `CookieJar`, `PacketCallback` |
-| **Platform** | The composition root + per-service bundles, **every bundle optional** | `Platform`, `PlatformOptions`, `Network`, `Crypto`, `Compression` |
+| **Platform** | The composition root + per-service bundles, **every bundle optional** | `Platform`, `PlatformOptions`, `Network`, `Crypto`, `Compression`, `Trust` |
 | **Events** | Structural emitter interface (a method surface, **not** EventTarget-backed) injected via `Platform.events` | `EventProvider`, `TypedEventEmitter<T>` |
 | **Time** | THE canonical Clock (wall + monotonic + sleep + timers) and the Duration/Scheduler helpers | `Clock`, `TimerHandle`, `Time`, `Duration`, `Scheduler`, `Deadline` |
 | **TLS Engine** | The quic↔tls handshake seam; protocol packages never import each other | `TlsHandshakeEngine`, `TlsHandshakeContext`, `ClientHelloConfig`, `ServerHello`, `Certificate`, `CertificateSignatureAlgorithm`, `CipherSuite`, `NamedGroup`, `SignatureScheme`, `AeadAlgorithm`, `ProtocolVersion`, `KeyPair`, `TrafficSecrets`, `ApplicationTrafficSecrets`, `HandshakePhase`, `AlertLevel` |
@@ -96,7 +96,7 @@ exported by the protocol packages themselves. `Transport` and
 ## Platform semantics
 
 **Every `Platform` bundle is optional** (`network?`, `crypto?`,
-`compression?`, `events?`, `telemetry?`, `time?`), and every `Network`
+`compression?`, `events?`, `telemetry?`, `time?`, `trust?`), and every `Network`
 member is optional (`tcp?`, `dns?`, `udp?`). A platform carries exactly the
 capabilities its runtime has; nothing has to be faked. The contract is:
 
@@ -114,6 +114,12 @@ capabilities its runtime has; nothing has to be faked. The contract is:
 `DatagramTransport`. Sockets bind at connection time, per connection, and
 UDP-less runtimes (Cloudflare Workers) omit the capability instead of
 dead-binding a socket.
+
+**`trust` carries the runtime's root store.** `Trust.rootStore()` returns
+the DER trust anchors the runtime offers its own TLS stack (Node's bundled
+Mozilla store plus `NODE_EXTRA_CA_CERTS`). It is the runtime's own root
+program, not Chrome's root program; certificate verification policy lives
+in `@browsercore/tls`, which receives the anchors as plain bytes.
 
 **`Clock` is THE time contract.** `now()` (wall, epoch ms),
 `monotonic()` (monotonic ms; never `Date.now()` deltas for deadline math),
