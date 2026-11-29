@@ -2,7 +2,7 @@
 
 Thanks for your interest in contributing! `@browsercore/contracts` is part of the **BrowserCore** family — a browser-identical HTTP/TLS/QUIC stack for TypeScript. This package sits at **layer 0** of the family's dependency graph.
 
-Shared TypeScript contracts and branded ID types — zero runtime, types only.
+Shared TypeScript contracts — types, plus the IANA wire code tables and the `Duration` factory as the only runtime exports.
 
 > 📖 The **full contribution guide** lives in the [browsersmith repo](https://github.com/jverneuer/browsersmith/blob/main/CONTRIBUTING.md) — start there for the big picture, the project map, and multi-repo workflows. Everything below gets you started locally in minutes.
 
