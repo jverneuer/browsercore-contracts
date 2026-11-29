@@ -4,7 +4,7 @@
  * This is the single object that browsersmith assembles and passes down
  * to every protocol package. Each field is a service bundle that groups
  * related platform capabilities (network, crypto, compression, events,
- * telemetry, time).
+ * telemetry, time, trust).
  *
  * Architecture:
  *
@@ -17,7 +17,8 @@
  *    ├── compression? (gzip, deflate, brotli, etc.)
  *    ├── events?      (EventProvider)
  *    ├── telemetry?   (logger, tracer, metrics)
- *    └── time?        (Clock — the canonical time contract)
+ *    ├── time?        (Clock — the canonical time contract)
+ *    └── trust?       (Trust — the runtime trust root store)
  *
  * All fields are interfaces — this file has zero runtime behavior
  * and zero node:* imports.
@@ -61,6 +62,27 @@ export interface Crypto {
 }
 
 // ===========================================================================
+// Trust bundle
+// ===========================================================================
+
+/**
+ * `Trust` — the injected runtime trust root store (part of `Platform`).
+ *
+ * Runtime trust anchors — the store THIS runtime offers its own TLS stack.
+ *
+ * This is the runtime's own root program (e.g. Node's bundled Mozilla store
+ * plus `NODE_EXTRA_CA_CERTS`), not Chrome's root program; certificate
+ * verification policy lives in `@browsercore/tls`, which receives the
+ * anchors as plain DER bytes. `browsersmith` populates this bundle from its
+ * Node adapter; protocol packages reach it through options, never by
+ * importing `node:tls` directly.
+ */
+export interface Trust {
+    /** Raw DER root certificates (e.g. Node's bundled Mozilla store + NODE_EXTRA_CA_CERTS). */
+    readonly rootStore: () => readonly Uint8Array[];
+}
+
+// ===========================================================================
 // Platform root
 // ===========================================================================
 
@@ -98,6 +120,8 @@ export interface Platform {
     readonly events?: EventProvider;
     readonly telemetry?: Telemetry;
     readonly time?: Time;
+    /** Trust bundle — the runtime trust root store; see {@link Trust}. */
+    readonly trust?: Trust;
 }
 
 // ===========================================================================
@@ -123,4 +147,7 @@ export interface PlatformOptions {
     readonly events?: EventProvider;
     readonly telemetry?: Telemetry;
     readonly time?: Time;
+    readonly trust?: {
+        readonly rootStore?: () => readonly Uint8Array[];
+    };
 }

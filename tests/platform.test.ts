@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { Platform } from "../src/platform.js";
 import type { Compression } from "../src/platform.js";
 import type { Crypto } from "../src/platform.js";
+import type { PlatformOptions, Trust } from "../src/platform.js";
 import type { CryptoProvider, Transport, UdpSocketFactory } from "../src/contracts.js";
 import type { EventProvider } from "../src/events.js";
 import type { Telemetry } from "../src/telemetry.js";
@@ -169,6 +170,17 @@ function createMockCrypto(): Crypto {
     return { provider: createMockCryptoProvider() };
 }
 
+/**
+ * Build a mock Trust bundle — rootStore returns one fixture DER certificate
+ * (a DER SEQUENCE header as the first bytes, enough to prove the shape).
+ */
+function createMockTrust(): Trust {
+    const rootCertificate = new Uint8Array([0x30, 0x82, 0x01, 0x00]);
+    return {
+        rootStore: (): readonly Uint8Array[] => [rootCertificate],
+    };
+}
+
 /** Build a minimal EventProvider mock using vitest spies. */
 function createMockEventProvider(): EventProvider {
     return {
@@ -266,6 +278,7 @@ function createMockPlatform(): Platform {
         events: createMockEventProvider(),
         telemetry: createMockTelemetry(),
         time: createMockTime(),
+        trust: createMockTrust(),
     };
 }
 
@@ -355,6 +368,21 @@ describe("Crypto", () => {
             new Uint8Array(1088),
         );
         expect(hybrid).toHaveLength(64);
+    });
+});
+
+describe("Trust", () => {
+    const trust = createMockTrust();
+
+    it("exposes a rootStore function returning DER certificates", () => {
+        expect(typeof trust.rootStore).toBe("function");
+        const roots = trust.rootStore();
+        expect(roots).toHaveLength(1);
+        expect(roots[0]).toBeInstanceOf(Uint8Array);
+    });
+
+    it("returns the same anchors on each call (a store, not a stream)", () => {
+        expect(trust.rootStore()).toEqual(trust.rootStore());
     });
 });
 
@@ -455,6 +483,11 @@ describe("Platform", () => {
         expect(platform.time).toBeDefined();
     });
 
+    it("has a trust field", () => {
+        expect(platform).toHaveProperty("trust");
+        expect(platform.trust).toBeDefined();
+    });
+
     it("satisfies the Platform interface structurally", () => {
         // Compile-time check: this assignment would fail if the mock
         // did not satisfy every required field of Platform.
@@ -497,6 +530,10 @@ describe("Platform", () => {
         expect(typeof time.sleep).toBe("function");
         expect(typeof time.setTimeout).toBe("function");
         expect(typeof time.clearTimeout).toBe("function");
+
+        // Trust bundle — the runtime trust root store
+        const trust = required(platform.trust, "platform.trust");
+        expect(typeof trust.rootStore).toBe("function");
     });
 });
 
@@ -569,6 +606,45 @@ describe("Platform optionality (0.2.6)", () => {
         };
         expect(full.network?.udp).toBeDefined();
         expect(full.crypto?.provider).toBeDefined();
+    });
+
+    it("is satisfied by a platform literal WITHOUT the trust bundle (trust stays optional)", () => {
+        // Compile-time check: this literal has no `trust` key and still
+        // satisfies Platform — every existing implementer compiles unchanged.
+        const withoutTrust: Platform = {
+            network: createMockNetwork(),
+            crypto: createMockCrypto(),
+            compression: createMockCompression(),
+            events: createMockEventProvider(),
+            telemetry: createMockTelemetry(),
+            time: createMockTime(),
+        };
+        expect(withoutTrust.trust).toBeUndefined();
+    });
+
+    it("is satisfied by a trust-only platform (a runtime exposing only its root store)", () => {
+        const trustOnly: Platform = { trust: createMockTrust() };
+        expect(trustOnly.trust).toBeDefined();
+        expect(trustOnly.network).toBeUndefined();
+        expect(trustOnly.crypto).toBeUndefined();
+    });
+});
+
+// ===========================================================================
+// PlatformOptions — per-bundle overrides
+// ===========================================================================
+
+describe("PlatformOptions", () => {
+    it("accepts a trust slot that overrides only the root store", () => {
+        const options: PlatformOptions = {
+            trust: { rootStore: createMockTrust().rootStore },
+        };
+        expect(typeof options.trust?.rootStore).toBe("function");
+    });
+
+    it("accepts an empty options object (every override optional)", () => {
+        const options: PlatformOptions = {};
+        expect(options.trust).toBeUndefined();
     });
 });
 
