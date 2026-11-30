@@ -7,10 +7,10 @@ The canonical interface package for the browsercore stack. Every protocol
 package, runtime adapter, and consumer depends on these contracts; they define
 how components communicate without coupling them to each other. This package
 is the canonical single definition for `Transport`, `CryptoProvider`, and
-`CompressionProvider`: `@browsercore/transport` and `@browsercore/crypto`
-re-export them, while `@browsercore/compression` declares its own structural
-copy. It also holds the `Platform` service contracts for events, time,
-telemetry, and network.
+`CompressionProvider`: `@browsercore/transport` re-exports `Transport`,
+`@browsercore/crypto` re-exports `CryptoProvider`, and
+`@browsercore/compression` declares its own structural copy. It also holds
+the `Platform` service contracts for events, time, telemetry, and network.
 
 Every `Platform` bundle is optional, so capabilities are resolved rather than
 faked. `Network.udp` is a factory (`UdpSocketFactory`), `Clock` is the time
@@ -32,13 +32,13 @@ others silently break at runtime. Centralizing every cross-package interface
 here turns that into a compile error the moment any package diverges.
 
 **Alternative implementations welcome.** The contracts define exactly what a
-component must satisfy, nothing more. Want to write a different transport?
-Implement `Transport`. A different crypto backend? Implement
+component must satisfy, nothing more. To write a different transport,
+implement `Transport`. For a different crypto backend, implement
 `CryptoProvider` (synchronous; WebCrypto cannot satisfy it, see
 [docs/design-decisions.md](docs/design-decisions.md) for why that is
-deliberate and what an async future would cost). A different runtime (Bun,
-Deno, Workers)? Implement the `Platform` service interfaces. The contracts
-are the spec; the packages are the reference implementations.
+deliberate and what an async future would cost). For a different runtime
+(Bun, Deno, Workers), implement the `Platform` service interfaces. The
+contracts are the spec; the packages are the reference implementations.
 
 **Implementation-independent.** No `node:crypto`, `node:net`, `Buffer`, or
 any runtime details leak into these types. They are portable TypeScript
@@ -122,8 +122,8 @@ This package defines no protocol connection contracts (`TlsConnection`,
 `QuicStream`, `FetchClient`) and no options layer (`TlsOptions` …
 `FetchClientOptions`): every consumer binds the implementation-local types
 exported by the protocol packages themselves. `Transport` and
-`CryptoProvider` here are the canonical single definitions that
-`@browsercore/transport` and `@browsercore/crypto` re-export.
+`CryptoProvider` here are the canonical single definitions, re-exported by
+`@browsercore/transport` and `@browsercore/crypto` respectively.
 
 ## Platform semantics
 
