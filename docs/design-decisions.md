@@ -24,18 +24,18 @@ valid backends for these interfaces.
    Making the provider async means making every caller async: an
    async-ified CryptoProvider would ripple on the order of **~40 `await`s
    through record-layer hot paths** (every AEAD open/seal, every transcript
-   hash update, every HKDF expansion) — re-entrancy hazards, allocation of
+   hash update, every HKDF expansion): re-entrancy hazards, allocation of
    intermediate promise state per record, and microtask scheduling between
    the state machine and its crypto, in exchange for zero benefit from the
    backends that exist today.
 
 2. **The shipped backends are pure JS and already synchronous.**
    `@browsercore/crypto` is built on the noble libraries
-   (`@noble/hashes`, `@noble/ciphers`, `@noble/post-quantum`) — pure
+   (`@noble/hashes`, `@noble/ciphers`, `@noble/post-quantum`): pure
    JavaScript, zero `node:*` imports, synchronous by nature, and covering the
-   FULL provider surface including ML-KEM-768 (FIPS 203) and the
+   full provider surface including ML-KEM-768 (FIPS 203) and the
    `X25519MLKEM768` hybrid. A sync noble provider satisfies the interface
-   as-is on every runtime — Node, Bun, Deno, Workers — with no refactor.
+   as-is on every runtime (Node, Bun, Deno, Workers) with no refactor.
 
 3. **Compression is the same story.** `@browsercore/compression`'s Node
    backend is the synchronous `node:zlib` family; bodies are whole-buffer
@@ -46,9 +46,9 @@ valid backends for these interfaces.
 - **WebCrypto (`crypto.subtle`) cannot implement `CryptoProvider`.** Every
   WebCrypto operation is promise-returning; the interface is sync. A
   "WebCrypto-backed CryptoProvider" would have to block on a microtask
-  queue inside a synchronous call — impossible without lieing to the type
+  queue inside a synchronous call; that is impossible without lying to the type
   system. The correct backend on any runtime is the noble-based provider
-  (which is also FASTER for these buffer-in/buffer-out sizes, and is the
+  (which is also faster for these buffer-in/buffer-out sizes, and is the
   only way to reach post-quantum hybrids).
 - **CompressionStream / DecompressionStream cannot implement
   `CompressionProvider`.** They are async *stream* primitives with no
@@ -57,12 +57,12 @@ valid backends for these interfaces.
   Workers via `nodejs_compat`).
 
 If a future runtime offers ONLY async primitives for something this
-interface needs, that is the trigger to revisit — not a reason to fake a
+interface needs, that is the trigger to revisit, not a reason to fake a
 sync adapter over an async backend.
 
 ### What an async future would require
 
-Roughly **two days of mechanical work** —
+Roughly **two days of mechanical work**:
 
 1. Flip every provider method to `Promise`-returning in this package (one
    interface, but a breaking major for every implementer and consumer).
@@ -88,12 +88,12 @@ are backends.
 statement.) Every bundle is optional, so a consumer whose runtime lacks a
 capability (UDP on Workers, DNS under `socks5h`) never has to stub one. The
 rule is: **a consumer resolves what it uses and throws a typed error naming
-the missing capability** — the pattern `@browsercore/fetch`'s
+the missing capability**; the pattern `@browsercore/fetch`'s
 `proxyDialPlatform` implements.
 
 ## Time flows through the canonical Clock
 
-(See `src/time.ts`.) `Clock` is the stack's single time contract — wall
+(See `src/time.ts`.) `Clock` is the stack's single time contract: wall
 `now()`, monotonic `monotonic()`, `sleep`, `setTimeout`/`clearTimeout`.
 `TimerHandle` is an opaque `object` precisely so no runtime's timer token
 type (`NodeJS.Timeout`, numeric id, disposer) leaks into published
@@ -104,5 +104,5 @@ declarations.
 (See `src/tls-engine.ts`.) `@browsercore/tls` implements the engine
 interface and the composition root injects it into quic, so protocol
 packages never import each other. A structural engine implementation
-satisfies the consumer — http3's fake-quic compatibility test exercises
+satisfies the consumer; http3's fake-quic compatibility test exercises
 that path.
