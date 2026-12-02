@@ -273,7 +273,7 @@ describe("public surface", () => {
 
     it("composes a full BrowserProfile from the extended profiles", () => {
         // Since 0.2.6 ProfileId is the closed registry union — the fixture id
-        // must be one of the ten built-in ids (typo protection by design).
+        // must be one of the built-in registry ids (typo protection by design).
         const profile: BrowserProfile = {
             id: "chrome-128",
             name: "Chrome 128",

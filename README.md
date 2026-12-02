@@ -196,7 +196,7 @@ function describeIssuerSignature(certificate: Certificate): string {
 
 **Canonical config homes.** `ProxyConfig`/`ProxyScheme`/`ProxyTarget`/
 `ProxyCredentials` (verbatim from `@browsercore/proxy`), `ProfileId` (the
-ten built-in registry ids), and `CookieJarConsumer` (the minimal jar surface
+built-in registry ids), and `CookieJarConsumer` (the minimal jar surface
 fetch actually calls; `@browsercore/cookies`' full jar satisfies it
 structurally) are defined here as canonical.
 
