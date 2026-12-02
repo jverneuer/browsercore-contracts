@@ -93,6 +93,35 @@ export interface CryptoProvider {
         mlkemSecretKey: Uint8Array,
         mlkemCiphertext: Uint8Array,
     ): Uint8Array;
+    /**
+     * AES-CBC over raw block chaining: no padding of its own, because TLS 1.2
+     * pads the plaintext before it calls this (RFC 5246 §6.2.3.2). `key` is 16
+     * or 32 bytes and selects the AES variant, `iv` and the block count of
+     * `plaintext` are the caller's responsibility.
+     *
+     * Optional: only the TLS 1.2 CBC suites Chrome advertises as fallbacks
+     * need it (RFC 5246 §7.4.1.2). A provider without it keeps rejecting those
+     * suites, exactly as before these methods existed, so adding them breaks no
+     * implementation.
+     */
+    aesCbcEncrypt?(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array;
+    /** The inverse of `aesCbcEncrypt`; `aesEcbEncrypt` cannot serve as one (it has no decryption). */
+    aesCbcDecrypt?(key: Uint8Array, iv: Uint8Array, ciphertext: Uint8Array): Uint8Array;
+    /**
+     * HMAC-SHA1, the MAC of the TLS 1.2 CBC suites named above (RFC 5246
+     * §6.2.3.1). A method of its own rather than a `HashId`: `HashId` selects
+     * the HKDF and PRF hash everywhere else, where SHA-1 is forbidden.
+     * Optional for the same reason as AES-CBC.
+     */
+    hmacSha1?(key: Uint8Array, data: Uint8Array): Uint8Array;
+    /**
+     * RSA PKCS#1 v1.5 public-key encryption (RFC 8017 §7.2). A TLS 1.2 client
+     * encrypts the 48-byte pre-master secret with the server's key for the
+     * static-RSA suites (RFC 5246 §7.4.7.1); `publicKey` is the DER
+     * SubjectPublicKeyInfo of the server certificate. Optional for the same
+     * reason as AES-CBC.
+     */
+    rsaEncryptPkcs1?(publicKey: Uint8Array, plaintext: Uint8Array): Uint8Array;
 }
 
 /**
