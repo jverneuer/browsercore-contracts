@@ -7,7 +7,7 @@
  * conform, TypeScript rejects the assignment — the test would not compile.
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, expectTypeOf, vi } from "vitest";
 import type { Platform } from "../src/platform.js";
 import type { Compression } from "../src/platform.js";
 import type { Crypto } from "../src/platform.js";
@@ -48,9 +48,10 @@ function createMockCompression(): Compression {
 }
 
 /**
- * Build a mock CryptoProvider — stubs every primitive (all 22 methods,
- * including the ML-KEM-768 trio) with a zero-filled Uint8Array of the
- * requested length (or a minimal valid shape).
+ * Build a mock CryptoProvider — stubs every required primitive (the 22
+ * mandatory methods, including the ML-KEM-768 trio) with a zero-filled
+ * Uint8Array of the requested length (or a minimal valid shape). The four
+ * optional TLS 1.2 fallback primitives are deliberately absent.
  */
 function createMockCryptoProvider(): CryptoProvider {
     const bytes = (n: number): Uint8Array => new Uint8Array(n);
@@ -353,6 +354,25 @@ describe("Crypto", () => {
         const pair = crypto.provider.x25519GenerateKeyPair();
         expect(pair.publicKey).toBeInstanceOf(Uint8Array);
         expect(pair.secretKey).toBeInstanceOf(Uint8Array);
+    });
+
+    it("the TLS 1.2 fallback primitives are optional: this provider stubs none of them and is still a CryptoProvider", () => {
+        // Optional on purpose: every provider that predates the TLS 1.2 CBC and
+        // static-RSA suites keeps compiling and keeps rejecting those suites.
+        expectTypeOf<CryptoProvider["aesCbcEncrypt"]>().toEqualTypeOf<
+            ((key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array) => Uint8Array) | undefined
+        >();
+        expectTypeOf<CryptoProvider["aesCbcDecrypt"]>().toEqualTypeOf<
+            ((key: Uint8Array, iv: Uint8Array, ciphertext: Uint8Array) => Uint8Array) | undefined
+        >();
+        expectTypeOf<CryptoProvider["hmacSha1"]>().toEqualTypeOf<((key: Uint8Array, data: Uint8Array) => Uint8Array) | undefined>();
+        expectTypeOf<CryptoProvider["rsaEncryptPkcs1"]>().toEqualTypeOf<
+            ((publicKey: Uint8Array, plaintext: Uint8Array) => Uint8Array) | undefined
+        >();
+        expect(crypto.provider.aesCbcEncrypt).toBeUndefined();
+        expect(crypto.provider.aesCbcDecrypt).toBeUndefined();
+        expect(crypto.provider.hmacSha1).toBeUndefined();
+        expect(crypto.provider.rsaEncryptPkcs1).toBeUndefined();
     });
 
     it("provider implements CryptoProvider — ML-KEM-768 trio returns sized outputs", () => {
