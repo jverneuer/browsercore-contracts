@@ -1,6 +1,6 @@
 {
     "name": "@browsercore/contracts",
-    "version": "0.2.12",
+    "version": "0.2.13",
     "description": "Shared interfaces and models for the browsercore stack",
     "repository": {
         "type": "git",

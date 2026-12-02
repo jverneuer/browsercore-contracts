@@ -55,6 +55,7 @@ export type RegisteredProfileId =
     | "chrome-120"
     | "chrome-128"
     | "chrome-140"
+    | "chrome-158"
     | "edge-120"
     | "edge-128"
     | "firefox-120"
