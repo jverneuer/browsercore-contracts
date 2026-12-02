@@ -21,6 +21,7 @@ import type { BrowserProfile, Cookie, ProfileId } from "../src/models.js";
 // Compile-time check: the config homes are part of the public SDK surface.
 import type {
     CookieJarConsumer as PublicCookieJarConsumer,
+    RegisteredProfileId as PublicRegisteredProfileId,
     ProxyConfig as PublicProxyConfig,
 } from "../src/index.js";
 
@@ -89,15 +90,22 @@ describe("ProxyConfig family", () => {
 // ===========================================================================
 
 describe("ProfileId (canonical union)", () => {
-    it("admits exactly the ten built-in registry ids", () => {
+    it("admits exactly the eleven built-in registry ids", () => {
         const ids: readonly ProfileId[] = [
-            "chrome-120", "chrome-128", "chrome-140",
+            "chrome-120", "chrome-128", "chrome-140", "chrome-158",
             "edge-120", "edge-128",
             "firefox-120", "firefox-128", "firefox-135",
             "safari-17", "safari-18",
         ];
-        expect(ids).toHaveLength(10);
-        expect(new Set(ids).size).toBe(10);
+        expect(ids).toHaveLength(11);
+        expect(new Set(ids).size).toBe(11);
+    });
+
+    it("registers chrome-158 — the profile generated from a real Chrome 158 capture", () => {
+        // The closed union must carry the id: a typo or a missing entry fails
+        // the typecheck here, not at a consumer.
+        const newest: PublicRegisteredProfileId = "chrome-158";
+        expect(newest).toBe("chrome-158");
     });
 
     it("serves as BrowserProfile.id (typo protection at construction)", () => {
