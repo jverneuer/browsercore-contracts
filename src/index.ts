@@ -113,8 +113,11 @@ export type {
     CipherSuite,
     NamedGroup,
     SignatureScheme,
-    // Canonical since 0.2.8; tls 0.4.19 imports and re-exports it from here
-    // (earlier tls versions declared a structurally identical local union)
+    // Canonical since 0.2.8; tls 0.4.19–0.6.3 imported and re-exported it
+    // from here, while tls 0.6.4+ declares its own superset SignatureScheme
+    // union (jverneuer/browsercore-tls#133) — the follow-up is for tls to
+    // import the canonical union again once both carry the same names
+    // (jverneuer/browsercore-contracts#35)
     CertificateSignatureAlgorithm,
     ProtocolVersion,
     // Handshake data shapes

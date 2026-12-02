@@ -27,6 +27,7 @@ import type {
     KeyPair,
     ProtocolVersion,
     ServerHello,
+    SignatureScheme,
     TlsHandshakeContext,
     TlsHandshakeEngine,
     TrafficSecrets,
@@ -143,6 +144,20 @@ const config: ClientHelloConfig = {
     serverName: "example.com",
     alpnProtocols: ["h3"],
     grease: true,
+};
+
+/**
+ * The ML-DSA schemes Chrome 158 leads with (draft-ietf-tls-mldsa-06 §3
+ * Table 1: mldsa44/65/87 = 0x0904/0x0905/0x0906). Compile-time pin only —
+ * contracts has no runtime scheme registry, so membership is proven by
+ * assignability to `SignatureScheme`.
+ */
+const mlDsaSchemes: readonly SignatureScheme[] = ["mldsa44", "mldsa65", "mldsa87"];
+
+/** A chrome-158-shaped offer carrying the ML-DSA schemes first. */
+const mlDsaConfig: ClientHelloConfig = {
+    ...config,
+    signatureAlgorithms: [...mlDsaSchemes, ...config.signatureAlgorithms],
 };
 
 /**
@@ -276,6 +291,38 @@ describe("TlsHandshakeEngine", () => {
         expect(ctx.currentPhase).toBe("application");
         expect(ctx.hsTrafficReady).toBe(true);
         expect(ctx.alpnProtocol).toBe("h3");
+        expect(secrets.client.key).toHaveLength(16);
+    });
+
+    it("runHandshake accepts a config whose signatureAlgorithms include the ML-DSA schemes", async () => {
+        // Compile-time pin: `mlDsaConfig` must be assignable to the
+        // `ClientHelloConfig` parameter of `TlsHandshakeEngine.runHandshake`.
+        // contracts has no runtime scheme registry, so there is nothing to
+        // assert about the names at runtime beyond them crossing as data.
+        const engine = createMockEngine();
+        const ctx = createMockContext();
+
+        const secrets = await engine.runHandshake(
+            ctx,
+            mlDsaConfig,
+            "example.com",
+            [new Uint8Array(0)],
+            (groups): Promise<KeyPair[]> => engine.generateKeyShares(groups, ctx.crypto),
+            1_700_000_000,
+        );
+
+        expect(engine.runHandshake).toHaveBeenCalledWith(
+            ctx,
+            mlDsaConfig,
+            "example.com",
+            [new Uint8Array(0)],
+            expect.any(Function),
+            1_700_000_000,
+        );
+        expect(mlDsaConfig.signatureAlgorithms).toContain("mldsa44");
+        expect(mlDsaConfig.signatureAlgorithms).toContain("mldsa65");
+        expect(mlDsaConfig.signatureAlgorithms).toContain("mldsa87");
+        expect(ctx.currentPhase).toBe("application");
         expect(secrets.client.key).toHaveLength(16);
     });
 

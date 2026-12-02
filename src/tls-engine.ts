@@ -114,7 +114,12 @@ export type NamedGroup =
     | "X25519MLKEM768"
     | "X25519Kyber768";
 
-/** Signature algorithms accepted in CertificateVerify (IANA canonical names). */
+/**
+ * Signature algorithms accepted in CertificateVerify (IANA canonical names).
+ * `mldsa44`/`mldsa65`/`mldsa87` are draft-ietf-tls-mldsa-06 §3 Table 1
+ * (0x0904/0x0905/0x0906; BoringSSL `SSL_SIGN_ML_DSA_44/65/87`), which Chrome
+ * 158 offers at the head of `signature_algorithms`.
+ */
 export type SignatureScheme =
     | "ecdsa_secp256r1_sha256"
     | "ecdsa_secp384r1_sha384"
@@ -124,6 +129,9 @@ export type SignatureScheme =
     | "rsa_pss_rsae_sha256"
     | "rsa_pss_rsae_sha384"
     | "rsa_pss_rsae_sha512"
+    | "mldsa44"
+    | "mldsa65"
+    | "mldsa87"
     | "rsa_pkcs1_sha256"
     | "rsa_pkcs1_sha384"
     | "rsa_pkcs1_sha512"
@@ -131,9 +139,12 @@ export type SignatureScheme =
 
 /**
  * The signature algorithm carried on a parsed certificate, as a
- * discriminated union. Canonical here since 0.2.8: `@browsercore/tls` 0.4.19
- * imports and re-exports this type from `@browsercore/contracts` (earlier
- * tls versions declared a structurally identical local union).
+ * discriminated union. Canonical here since 0.2.8: `@browsercore/tls`
+ * 0.4.19–0.6.3 imported and re-exported this type from
+ * `@browsercore/contracts`; tls 0.6.4+ declares its own superset
+ * `SignatureScheme` union (jverneuer/browsercore-tls#133), and the follow-up
+ * is for tls to import the canonical union again once both carry the same
+ * names (jverneuer/browsercore-contracts#35).
  *
  * Why a union instead of a plain scheme name: certificate parsing used to
  * THROW for every signature algorithm outside a handful of hardcoded OIDs,
