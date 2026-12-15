@@ -127,10 +127,9 @@ export interface CryptoProvider {
 /**
  * `CompressionProvider` — the canonical injected compression surface.
  *
- * Canonical definition (replaceability audit 2026-11-16): signature-identical
- * to `@browsercore/compression`'s local copy — verified method-by-method; this
- * interface is the single source of truth, the compression package keeps a
- * compatible re-export.
+ * Canonical definition: `@browsercore/compression` re-exports this exact type
+ * from `@browsercore/contracts`, so both packages share one interface instead
+ * of maintaining structural copies.
  *
  * Implemented by: the composition root (`browsersmith`) assembles the
  * node:zlib-backed provider and injects it as `Platform.compression` —
